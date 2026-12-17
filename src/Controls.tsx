@@ -13,6 +13,7 @@ const paths = {
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   pen: "M3 21l4-8L18 2l4 4-11 11-8 4Zm4-8 4 4m4-12 4 4M12 21h9",
   diagonal: "M5 19 19 5M6 5h13v13",
+  receipt: "M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2V3Zm4 6h6m-6 4h6",
   plus: "M4 12h16M12 4v16",
   minus: "M4 12h16",
 };

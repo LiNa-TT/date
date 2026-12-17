@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Icon, Sheet } from "./Controls";
 import { asset, chapters, moods, pad } from "./chapters";
 import type { Chapter } from "./chapters";
+import ReceiptAlbum, { ReceiptCutout, type ReceiptId } from "./Receipts";
 
 function Print({ person, photo, scale = 1 }: { person: Chapter; photo: number; scale?: number }) {
   return (
@@ -106,7 +107,7 @@ function Diary({ person, open, close }: { person: Chapter; open: boolean; close:
   const [journal, setJournal] = useState(person.journal);
   const [note, setNote] = useState(person.note);
   const [editing, setEditing] = useState(false);
-  const [dayMood, setDayMood] = useState(person.name === "林间" ? "想休息" : "闪闪发光");
+  const [dayMood, setDayMood] = useState("闪闪发光");
   const [traits, setTraits] = useState(person.traits);
   if (!open) return null;
   function add(event: FormEvent<HTMLFormElement>) {
@@ -252,7 +253,7 @@ export default function Spread({
   const count = person.photos.length;
   const [photo, setPhoto] = useState(0);
   const [quote, setQuote] = useState(0);
-  const [mode, setMode] = useState<"gallery" | "letter" | "diary" | null>(null);
+  const [mode, setMode] = useState<"gallery" | "letter" | "diary" | ReceiptId | null>(null);
   const [mood, setMood] = useState<number | null>(null);
   const [distance, setDistance] = useState(1.5);
   const [markNotice, setMarkNotice] = useState(false);
@@ -275,7 +276,7 @@ export default function Spread({
             </span>
           </button>
           <div className="photo-caption">
-            <span className="signature">{person.title}</span>
+            <span className="signature">{person.signature ?? person.title}</span>
             {count > 1 && (
               <div className="photo-steps">
                 <button aria-label="上一张照片" onClick={() => nextPhoto(-1)}>
@@ -291,10 +292,14 @@ export default function Spread({
             )}
           </div>
         </div>
-        <div className="flower" aria-hidden="true">
-          <img src={asset("paper/flowers.webp")} alt="" />
-          <span className="tape" />
-        </div>
+        {person.receipts ? (
+          <ReceiptCutout id="boutique" open={() => setMode("boutique")} />
+        ) : (
+          <div className="flower" aria-hidden="true">
+            <img src={asset("paper/flowers.webp")} alt="" />
+            <span className="tape" />
+          </div>
+        )}
         <small className="folio">{pad(2 * index + 1)}</small>
       </section>
       <section className="page right-page" aria-label={`右页：${person.name}的手账`}>
@@ -316,7 +321,7 @@ export default function Spread({
             </span>
           )}
         </button>
-        <div className="profile">
+        <div className={person.receipts ? "profile full-name" : "profile"}>
           <h1>{person.title}</h1>
           <span>{person.name}</span>
         </div>
@@ -355,8 +360,9 @@ export default function Spread({
           )}
         </div>
         <div className="keepsakes">
+          {person.receipts && <ReceiptCutout id="dinner" open={() => setMode("dinner")} />}
           {count > 1 ? (
-            [1, 2].map((delta) => {
+            (person.receipts ? [1] : [1, 2]).map((delta) => {
               const next = (photo + delta) % count;
               return (
                 <button
@@ -397,6 +403,13 @@ export default function Spread({
             <Icon name="diagonal" size={13} />
           </button>
           <span />
+          {person.receipts && (
+            <button onClick={() => setMode("dinner")}>
+              <Icon name="receipt" size={16} />
+              查看账单
+              <Icon name="diagonal" size={13} />
+            </button>
+          )}
           <small className="folio">{pad(2 * index + 2)}</small>
         </div>
       </section>
@@ -448,10 +461,11 @@ export default function Spread({
               )}
             </div>
           )}
-          <div className="signature">{person.title}</div>
+          <div className="signature">{person.signature ?? person.title}</div>
         </Sheet>
       )}
       <Diary person={person} open={mode === "diary"} close={close} />
+      {(mode === "dinner" || mode === "boutique") && <ReceiptAlbum initial={mode} close={close} />}
     </>
   );
 }

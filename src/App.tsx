@@ -53,7 +53,7 @@ function Sound() {
 }
 
 export default function App() {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(2);
   const [leaving, setLeaving] = useState<number | null>(null);
   const [saved, setSaved] = useState<number[]>([]);
   const [indexOpen, setIndexOpen] = useState(false);

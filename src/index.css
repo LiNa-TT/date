@@ -15,6 +15,11 @@
   src: url("/paper/song.ttf");
   font-display: swap;
 }
+@font-face {
+  font-family: SongExtras;
+  src: url("/hyunsuk/song.ttf");
+  font-display: swap;
+}
 
 @layer base {
   html {
@@ -44,7 +49,7 @@
 
 .desk {
   --serif: Cormorant, Georgia, "Times New Roman", serif;
-  --song: Song, "Songti SC", SimSun, serif;
+  --song: Song, SongExtras, "Songti SC", SimSun, serif;
   --book-width: min(82vw, 1190px, max(850px, calc(170svh - 277px)));
   --paper: #fcf9f1;
   min-height: 100svh;
