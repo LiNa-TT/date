@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
-import { chapters } from "./chapters";
+import { chapters, pad } from "./chapters";
 import { Icon } from "./Controls";
 import Spread from "./Spread";
 
@@ -11,7 +11,7 @@ function subscribeSize(update: () => void) {
 }
 
 export default function App() {
-  const [active, setActive] = useState(2);
+  const [active, setActive] = useState(0);
   const [leaving, setLeaving] = useState<number | null>(null);
   const [saved, setSaved] = useState<number[]>([]);
   const touch = useRef({ x: 0, y: 0, right: false });
@@ -110,6 +110,19 @@ export default function App() {
                 />
               </div>
             ))}
+            <nav className="edge-tabs" aria-label="人物索引">
+              {chapters.map((chapter, i) => (
+                <button
+                  key={chapter.title}
+                  aria-current={active === i ? "page" : undefined}
+                  onClick={() => go(i)}
+                  style={{ "--tab": chapter.accent } as CSSProperties}
+                >
+                  <span>{pad(i + 1)}</span>
+                  {chapter.name}
+                </button>
+              ))}
+            </nav>
             <div className="binding" aria-hidden="true">
               {Array.from({ length: 10 }, (_, i) => (
                 <div className="binder-loop" key={i}>

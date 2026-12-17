@@ -1,22 +1,30 @@
-import { useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import { Icon, Sheet } from "./Controls";
-import { asset, chapters, moods, pad } from "./chapters";
+import { asset, bills, chapters, moods, pad } from "./chapters";
 import type { Chapter } from "./chapters";
-import ReceiptAlbum, { ReceiptCutout, type ReceiptId } from "./Receipts";
 
-function Print({ person, photo, scale = 1 }: { person: Chapter; photo: number; scale?: number }) {
-  return (
-    <span className={`print ${person.photos.length === 1 ? "landscape" : ""}`}>
-      <img
-        draggable={false}
-        key={photo}
-        src={asset(person.photos[photo])}
-        alt={`${person.name} · ${person.captions[photo]}`}
-        style={{ transform: `scale(${scale})` }}
-      />
-    </span>
-  );
+const money = (n: number) => n.toLocaleString("en-US");
+
+// Eases a number toward its new value so totals feel counted, not swapped.
+function useCount(target: number) {
+  const [value, setValue] = useState(target);
+  const from = useRef(target);
+  useEffect(() => {
+    const origin = from.current;
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 650);
+      const next = Math.round(origin + (target - origin) * (1 - (1 - p) ** 3));
+      from.current = next;
+      setValue(next);
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return value;
 }
 
 function Gallery({
@@ -33,18 +41,20 @@ function Gallery({
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const start = useRef({ x: 0, y: 0, left: 0, top: 0 });
+  const count = person.photos.length;
   function zoom(value: number) {
-    setScale(Math.min(3, Math.max(1, value)));
-    if (value <= scale) setOffset({ x: 0, y: 0 });
+    const next = Math.min(3, Math.max(1, value));
+    setScale(next);
+    if (next <= scale) setOffset({ x: 0, y: 0 });
   }
   function step(delta: number) {
     zoom(1);
-    select((photo + delta + person.photos.length) % person.photos.length);
+    select((photo + delta + count) % count);
   }
   return (
     <Sheet className="gallery" label="相册" close={close} onStep={step}>
       <div className="eyebrow">
-        {person.title} &nbsp; / &nbsp; {pad(photo + 1)} of {pad(person.photos.length)}
+        {person.title} &nbsp;/&nbsp; {pad(photo + 1)} — {pad(count)}
       </div>
       <div
         className="viewer"
@@ -64,179 +74,297 @@ function Gallery({
         }}
         onPointerUp={(e) => {
           const dx = e.clientX - start.current.x;
-          if (scale === 1 && Math.abs(dx) > 45) step(dx < 0 ? 1 : -1);
+          if (scale === 1 && Math.abs(dx) > 45 && count > 1) step(dx < 0 ? 1 : -1);
           else if (Math.abs(dx) < 4 && Math.abs(e.clientY - start.current.y) < 4)
             zoom(scale === 1 ? 2 : 1);
         }}
       >
-        <div style={{ translate: `${offset.x}px ${offset.y}px` }}>
-          <Print person={person} photo={photo} scale={scale} />
-        </div>
+        <img
+          key={photo}
+          draggable={false}
+          src={asset(person.photos[photo])}
+          alt={`${person.name} · ${person.captions[photo]}`}
+          style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
+        />
       </div>
       <div className="gallery-controls flex items-center justify-between">
-        {person.photos.length > 1 && (
-          <button aria-label="上一张" onClick={() => step(-1)}>
-            <Icon name="left" />
+        <button aria-label="上一张" disabled={count < 2} onClick={() => step(-1)}>
+          <Icon name="left" size={18} />
+        </button>
+        <span className="flex items-center gap-1">
+          <button disabled={scale === 1} aria-label="缩小" onClick={() => zoom(scale - 0.5)}>
+            <Icon name="minus" size={16} />
           </button>
-        )}
-        <button disabled={scale === 1} aria-label="缩小" onClick={() => zoom(scale - 0.5)}>
-          <Icon name="minus" size={17} />
-        </button>
-        <button aria-label="还原照片" onClick={() => zoom(1)}>
-          {scale * 100}%
-        </button>
-        <button disabled={scale === 3} aria-label="放大" onClick={() => zoom(scale + 0.5)}>
-          <Icon name="plus" size={17} />
-        </button>
-        {person.photos.length > 1 && (
-          <button aria-label="下一张" onClick={() => step(1)}>
-            <Icon name="right" />
+          <button aria-label="还原照片" onClick={() => zoom(1)}>
+            {Math.round(scale * 100)}%
           </button>
-        )}
+          <button disabled={scale === 3} aria-label="放大" onClick={() => zoom(scale + 0.5)}>
+            <Icon name="plus" size={16} />
+          </button>
+        </span>
+        <button aria-label="下一张" disabled={count < 2} onClick={() => step(1)}>
+          <Icon name="right" size={18} />
+        </button>
       </div>
     </Sheet>
   );
 }
 
-function Diary({ person, open, close }: { person: Chapter; open: boolean; close: () => void }) {
-  const [notes, setNotes] = useState(false);
-  const [checks, setChecks] = useState(() =>
-    person.tasks.map((name, i) => ({ name, done: i === 0 || i === (person.journal ? 2 : 1) })),
+function Quotes({ person }: { person: Chapter }) {
+  const [quote, setQuote] = useState(0);
+  const n = person.quotes.length;
+  return (
+    <div className="quotes">
+      <button className="quote" onClick={() => setQuote((quote + 1) % n)} disabled={n < 2}>
+        <span aria-hidden="true" className="mark">
+          “
+        </span>
+        <span className="lines" key={quote} aria-live="polite">
+          {person.quotes[quote].split("\n").map((line, i) => (
+            <span key={i} style={{ animationDelay: `${i * 0.12}s` }}>
+              {line}
+            </span>
+          ))}
+        </span>
+      </button>
+      <div className="quote-foot">
+        <div className="bars">
+          {person.quotes.map((_, i) => (
+            <button
+              key={i}
+              aria-label={`第 ${i + 1} 句`}
+              aria-pressed={i === quote}
+              onClick={() => setQuote(i)}
+            />
+          ))}
+        </div>
+        <span>{n > 1 ? "轻触句子，换下一句" : pad(1)}</span>
+      </div>
+    </div>
   );
-  const [stamped, setStamped] = useState(false);
-  const [journal, setJournal] = useState(person.journal);
-  const [note, setNote] = useState(person.note);
-  const [editing, setEditing] = useState(false);
-  const [dayMood, setDayMood] = useState("闪闪发光");
-  const [traits, setTraits] = useState(person.traits);
-  if (!open) return null;
-  function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("task")).trim();
-    if (name) {
-      setChecks([...checks, { name, done: false }]);
-      event.currentTarget.reset();
-    }
+}
+
+function Profile({ person }: { person: Chapter }) {
+  const [tasks, setTasks] = useState(() =>
+    person.tasks.map((name, i) => ({ name, done: i === 0 })),
+  );
+  function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const field = e.currentTarget.elements.namedItem("task") as HTMLInputElement;
+    const name = field.value.trim();
+    if (!name) return;
+    setTasks([...tasks, { name, done: false }]);
+    field.value = "";
   }
   return (
-    <Sheet className="diary" label={`${person.name}的手记`} close={close}>
-      <div className="eyebrow">Field notes &nbsp; / &nbsp; {person.title}</div>
-      <h2>{person.name}的手记</h2>
-      {person.journal ? (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <time>{new Date().toLocaleDateString("zh-CN")}</time>
-            <select
-              aria-label="今日心情"
-              value={dayMood}
-              onChange={(e) => setDayMood(e.target.value)}
-            >
-              {["晴朗", "平静", "想休息", "闪闪发光"].map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
+    <div className="profile">
+      <dl className="specs">
+        {person.specs.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
           </div>
-          {editing ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const data = new FormData(e.currentTarget);
-                setJournal(String(data.get("journal")));
-                setNote(String(data.get("note")));
-                setEditing(false);
-              }}
-            >
-              <textarea
-                rows={4}
-                name="journal"
-                autoFocus
-                defaultValue={journal}
-                aria-label="日常记录"
-              />
-              <textarea name="note" defaultValue={note} aria-label="便签" />
-              <button type="submit">保存手记</button>　
-              <button type="button" onClick={() => setEditing(false)}>
-                取消
-              </button>
-            </form>
-          ) : (
-            <>
-              <p>{journal}</p>
-              <p className="italic">{note}</p>
-              <button onClick={() => setEditing(true)}>编辑手记</button>
-            </>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="flex flex-wrap gap-4">
-            {person.traits.map((trait) => (
-              <button
-                className="trait"
-                key={trait}
-                aria-pressed={traits.includes(trait)}
-                onClick={() =>
-                  setTraits(
-                    traits.includes(trait)
-                      ? traits.filter((item) => item !== trait)
-                      : [...traits, trait],
-                  )
-                }
-              >
-                <Icon name="check" size={14} />
-                {trait}
-              </button>
-            ))}
-          </div>
-          <button className="field" onClick={() => setNotes(!notes)}>
-            <span className="flex items-center justify-between">
-              观察笔记 &nbsp; {notes ? "02" : "01"} / 02
-              <Icon name="right" size={17} />
-            </span>
-            <p key={String(notes)}>{(notes ? person.more : person.notes)?.join("\n")}</p>
-          </button>
-        </>
-      )}
-      <div className="check-title flex justify-between">
-        <span>日常清单</span>
+        ))}
+      </dl>
+      <div className="list-head">
+        <span>Checklist</span>
         <span>
-          {checks.filter((t) => t.done).length} / {checks.length}
+          {tasks.filter((t) => t.done).length} / {tasks.length}
         </span>
       </div>
-      {checks.map(({ name, done }, i) => (
-        <label key={i} className="check-item flex items-center gap-3">
-          <input
-            type="checkbox"
-            checked={done}
-            onChange={() =>
-              setChecks(checks.map((task, n) => (n === i ? { name, done: !done } : task)))
-            }
-          />
-          <span>{name}</span>
-        </label>
-      ))}
-      <form className="add-row flex items-center gap-2" onSubmit={add}>
-        <input
-          name="task"
-          aria-label="新事项"
-          className="min-w-0 grow"
-          placeholder="添一件小事…"
-          maxLength={70}
-          required
-        />
-        <button aria-label="添加小事">
-          <Icon name="plus" />
+      <div className="checklist">
+        {tasks.map((task, i) => (
+          <label key={i}>
+            <input
+              type="checkbox"
+              checked={task.done}
+              onChange={() =>
+                setTasks(tasks.map((t, n) => (n === i ? { ...t, done: !t.done } : t)))
+              }
+            />
+            <span className="box">
+              <Icon name="check" size={11} />
+            </span>
+            <span className="task">{task.name}</span>
+          </label>
+        ))}
+      </div>
+      <form className="add" onSubmit={add}>
+        <input name="task" maxLength={24} placeholder="添一件小事" aria-label="新事项" />
+        <button aria-label="添加">
+          <Icon name="plus" size={14} />
         </button>
       </form>
-      <button
-        className="stamp"
-        aria-label="盖章"
-        aria-pressed={stamped}
-        onClick={() => setStamped(!stamped)}
-      >
-        {stamped ? "NOTED" : "盖章"}
+    </div>
+  );
+}
+
+function Distance({ value, set }: { value: number; set: (v: number) => void }) {
+  const line =
+    value <= 0.3
+      ? "刚刚好。低头就能看见你。"
+      : value <= 0.9
+        ? "再近一点，就能比一比了。"
+        : "不是说喜欢高个子吗？站过来一点。";
+  return (
+    <div className="distance">
+      <div className="metric">
+        <span>{value.toFixed(1)}</span>
+        <small>m</small>
+      </div>
+      <p key={line}>{line}</p>
+      <input
+        type="range"
+        dir="rtl"
+        min=".1"
+        max="1.5"
+        step=".1"
+        value={value}
+        aria-label="和他的距离"
+        style={{ "--fill": `${((1.5 - value) / 1.4) * 100}%` } as CSSProperties}
+        onChange={(e) => set(Number(e.target.value))}
+      />
+      <div className="range-labels">
+        <span>1.5 m</span>
+        <span>0.1 m</span>
+      </div>
+      <button className="text-link" onClick={() => set(value <= 0.2 ? 1.5 : 0.1)}>
+        {value <= 0.2 ? "退回原处" : "站过来一点"}
+        <Icon name="right" size={13} />
       </button>
-    </Sheet>
+    </div>
+  );
+}
+
+function Mood() {
+  const [mood, setMood] = useState<number | null>(null);
+  return (
+    <div className="mood">
+      <span className="hint">今天没说出口的小情绪</span>
+      {moods.map(([label], i) => (
+        <button key={i} aria-pressed={mood === i} onClick={() => setMood(i)}>
+          <span>{label}</span>
+          <Icon name="right" size={13} />
+        </button>
+      ))}
+      <p className="reply" key={mood ?? -1} aria-live="polite">
+        {mood === null ? "选一个就好，不用解释。" : moods[mood][1]}
+      </p>
+    </div>
+  );
+}
+
+function Bill() {
+  const [which, setWhich] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const bill = bills[which];
+  const total = useCount(bill.items.reduce((sum, [, price]) => sum + price, 0));
+  return (
+    <div className="bill">
+      <div className="segmented" role="group" aria-label="选择账单">
+        {bills.map((b, i) => (
+          <button
+            key={b.shop}
+            aria-pressed={i === which}
+            onClick={() => {
+              setWhich(i);
+              setFlipped(false);
+            }}
+          >
+            {b.label}
+          </button>
+        ))}
+        <span style={{ translate: `${which * 100}% 0` }} />
+      </div>
+      <button
+        className={`bill-card ${flipped ? "flipped" : ""}`}
+        onClick={() => setFlipped(!flipped)}
+        aria-label={flipped ? `${bill.note}。翻回正面` : undefined}
+      >
+        <span className="bill-front" aria-hidden={flipped}>
+          <strong>{bill.shop}</strong>
+          <small>{bill.meta}</small>
+          <span className="bill-lines" key={which}>
+            {bill.items.map(([item, price], i) => (
+              <span key={item} style={{ animationDelay: `${i * 0.08}s` }}>
+                <span>{item}</span>
+                <i />
+                <span>{price ? money(price) : "—"}</span>
+              </span>
+            ))}
+          </span>
+          <span className="bill-total">
+            <span>TOTAL</span>
+            <span>₩ {money(total)}</span>
+          </span>
+          <span className="bill-tip">轻触翻面</span>
+        </span>
+        <span className="bill-back" aria-hidden={!flipped}>
+          {bill.note}
+          <em>Hyun Suk</em>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+const duskNames = ["薰衣草", "玫瑰", "蜜桃", "琥珀"];
+function Dusk({ hue, set }: { hue: number; set: (v: number) => void }) {
+  const name = duskNames[Math.min(3, Math.floor((hue + 40) / 20))];
+  return (
+    <div className="distance">
+      <div className="metric dusk-name">
+        <span key={name}>{name}</span>
+      </div>
+      <p>拖动滑块，给左页的晚霞换一种颜色。</p>
+      <input
+        type="range"
+        min="-40"
+        max="39"
+        value={hue}
+        aria-label="晚霞色调"
+        style={{ "--fill": `${((hue + 40) / 79) * 100}%` } as CSSProperties}
+        onChange={(e) => set(Number(e.target.value))}
+      />
+      <div className="range-labels">
+        <span>薰衣草</span>
+        <span>琥珀</span>
+      </div>
+    </div>
+  );
+}
+
+function Letter({ person }: { person: Chapter }) {
+  const [sent, setSent] = useState<string | null>(null);
+  return (
+    <div className="letter">
+      {person.letter.split("\n\n").map((p, i) => (
+        <p key={i} style={{ animationDelay: `${i * 0.14}s` }}>
+          {p}
+        </p>
+      ))}
+      <div className="signature">{person.title}</div>
+      {sent ? (
+        <p className="sent">
+          <span>你回：{sent}</span>
+          <button onClick={() => setSent(null)}>重写</button>
+        </p>
+      ) : (
+        <form
+          className="add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const field = e.currentTarget.elements.namedItem("reply") as HTMLInputElement;
+            if (field.value.trim()) setSent(field.value.trim());
+          }}
+        >
+          <input name="reply" maxLength={30} placeholder="回他一句…" aria-label="回信" />
+          <button aria-label="寄出">
+            <Icon name="right" size={14} />
+          </button>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -252,220 +380,158 @@ export default function Spread({
   const person = chapters[index];
   const count = person.photos.length;
   const [photo, setPhoto] = useState(0);
-  const [quote, setQuote] = useState(0);
-  const [mode, setMode] = useState<"gallery" | "letter" | "diary" | ReceiptId | null>(null);
-  const [mood, setMood] = useState<number | null>(null);
+  const [tab, setTab] = useState(0);
+  const [gallery, setGallery] = useState(false);
   const [distance, setDistance] = useState(1.5);
-  const [markNotice, setMarkNotice] = useState(false);
-  const close = () => setMode(null);
-  const scale = 1 + (1.5 - distance) * 0.24;
-  const nextPhoto = (delta: number) => setPhoto((photo + delta + count) % count);
+  const [hue, setHue] = useState(0);
+  const drag = useRef({ x: 0, moved: false });
+  const tabs = ["语录", "档案", person.special.label, "信"];
+  const kind = person.special.kind;
+  const zoom = kind === "distance" ? 1 + (1.5 - distance) * 0.2 : 1;
+
   return (
     <>
-      <section className="page left-page" aria-label={`左页：${person.name}的相册`}>
-        <div className="polaroid">
-          <span className="tape" />
+      <section className="page left-page" aria-label={`左页：${person.name}的照片`}>
+        <header className="page-head">
+          <span>Vol. {pad(index + 1)}</span>
+          <span>{person.korean}</span>
+        </header>
+        <div
+          className="frame"
+          style={{ "--zoom": zoom, "--hue": `${hue}deg` } as CSSProperties}
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            e.currentTarget.style.setProperty("--tx", String((e.clientX - r.left) / r.width - 0.5));
+            e.currentTarget.style.setProperty("--ty", String((e.clientY - r.top) / r.height - 0.5));
+          }}
+          onPointerLeave={(e) => {
+            e.currentTarget.style.setProperty("--tx", "0");
+            e.currentTarget.style.setProperty("--ty", "0");
+          }}
+        >
           <button
-            className="main-picture"
-            onClick={() => setMode("gallery")}
-            aria-label={`放大${person.captions[photo]}`}
+            aria-label={`放大查看：${person.captions[photo]}`}
+            onPointerDown={(e) => (drag.current = { x: e.clientX, moved: false })}
+            onPointerUp={(e) => {
+              const dx = e.clientX - drag.current.x;
+              if (Math.abs(dx) > 40 && count > 1) {
+                drag.current.moved = true;
+                setPhoto((photo + (dx < 0 ? 1 : -1) + count) % count);
+              }
+            }}
+            onClick={() => {
+              if (!drag.current.moved) setGallery(true);
+              drag.current.moved = false;
+            }}
           >
-            <Print person={person} photo={photo} scale={scale} />
-            <span className="zoom-symbol">
-              <Icon name="expand" size={18} />
+            {person.photos.map((src, i) => (
+              <img
+                key={src}
+                src={asset(src)}
+                alt=""
+                draggable={false}
+                className={i === photo ? "on" : ""}
+              />
+            ))}
+            <span className="frame-hint">
+              <Icon name="expand" size={13} /> View
             </span>
           </button>
-          <div className="photo-caption">
-            <span className="signature">{person.signature ?? person.title}</span>
-            {count > 1 && (
-              <div className="photo-steps">
-                <button aria-label="上一张照片" onClick={() => nextPhoto(-1)}>
-                  <Icon name="left" size={17} />
-                </button>
-                <span aria-live="polite">
-                  {pad(photo + 1)} / {pad(count)}
-                </span>
-                <button aria-label="下一张照片" onClick={() => nextPhoto(1)}>
-                  <Icon name="right" size={17} />
-                </button>
-              </div>
-            )}
-          </div>
         </div>
-        {person.receipts ? (
-          <ReceiptCutout id="boutique" open={() => setMode("boutique")} />
-        ) : (
-          <div className="flower" aria-hidden="true">
-            <img src={asset("paper/flowers.webp")} alt="" />
-            <span className="tape" />
-          </div>
-        )}
-        <small className="folio">{pad(2 * index + 1)}</small>
-      </section>
-      <section className="page right-page" aria-label={`右页：${person.name}的手账`}>
-        <div className="eyebrow chapter-no">Chapter {pad(index + 1)}</div>
-        <button
-          className="ribbon"
-          aria-label={saved ? "移除书签" : "添加书签"}
-          aria-pressed={saved}
-          onClick={() => {
-            toggleSave();
-            setMarkNotice(true);
-          }}
-          title={saved ? "移除书签" : "添加书签"}
-        >
-          <Icon name="bookmark" fill={saved} />
-          {markNotice && (
-            <span role="status" key={String(saved)} onAnimationEnd={() => setMarkNotice(false)}>
-              {saved ? "已加入书签" : "已移除书签"}
-            </span>
-          )}
-        </button>
-        <div className={person.receipts ? "profile full-name" : "profile"}>
-          <h1>{person.title}</h1>
-          <span>{person.name}</span>
-        </div>
-        <div className="qualities">
-          {person.traits.map((t) => (
-            <span key={t}>{t}</span>
-          ))}
-        </div>
-        <div className="quote">
-          <span aria-hidden="true" className="quote-mark">
-            “
+        <footer className="frame-foot">
+          <span className="caption" key={photo}>
+            {person.captions[photo]}
           </span>
-          {person.quotes.length > 1 ? (
-            <button
-              aria-label="切换下一句语录"
-              onClick={() => setQuote((quote + 1) % person.quotes.length)}
-            >
-              <span key={quote} aria-live="polite">
-                {person.quotes[quote]}
-              </span>
-            </button>
-          ) : (
-            <p>{person.quotes[0]}</p>
-          )}
-          {person.quotes.length > 1 && (
-            <div className="quote-steps">
-              {person.quotes.map((_, i) => (
+          {count > 1 && (
+            <div className="ticks">
+              {person.photos.map((_, i) => (
                 <button
                   key={i}
-                  aria-label={`语录 ${i + 1}`}
-                  aria-pressed={i === quote}
-                  onClick={() => setQuote(i)}
+                  aria-label={`第 ${i + 1} 张：${person.captions[i]}`}
+                  aria-pressed={i === photo}
+                  onClick={() => setPhoto(i)}
                 />
               ))}
             </div>
           )}
-        </div>
-        <div className="keepsakes">
-          {person.receipts && <ReceiptCutout id="dinner" open={() => setMode("dinner")} />}
-          {count > 1 ? (
-            (person.receipts ? [1] : [1, 2]).map((delta) => {
-              const next = (photo + delta) % count;
-              return (
-                <button
-                  className="snapshot"
-                  key={delta}
-                  aria-label={`切换主图：${person.captions[next]}`}
-                  onClick={() => nextPhoto(delta)}
-                >
-                  <Print person={person} photo={next} />
-                </button>
-              );
-            })
-          ) : (
-            <button className="fragment" onClick={() => setMode("diary")}>
-              {person.note}
-            </button>
-          )}
-          <button className="envelope" aria-label="打开给你的信" onClick={() => setMode("letter")}>
-            <span className="letter-edge">{person.title}</span>
-            <img src={asset("paper/letter.webp")} alt="" />
-            <span className="inscription">For you</span>
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 64 38"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            >
-              <path d="M60 5Q42 35 5 22m10-6L4 22l9 10" />
-            </svg>
-          </button>
-        </div>
-        <div className="page-foot">
-          <button onClick={() => setMode("diary")}>
-            <Icon name="pen" size={16} />
-            翻阅手记
-            <Icon name="diagonal" size={13} />
-          </button>
-          <span />
-          {person.receipts && (
-            <button onClick={() => setMode("dinner")}>
-              <Icon name="receipt" size={16} />
-              查看账单
-              <Icon name="diagonal" size={13} />
-            </button>
-          )}
-          <small className="folio">{pad(2 * index + 2)}</small>
-        </div>
+          <span className="count">
+            {pad(photo + 1)} / {pad(count)}
+          </span>
+        </footer>
+        <small className="folio">{pad(2 * index + 1)}</small>
       </section>
-      {mode === "gallery" && (
-        <Gallery person={person} photo={photo} select={setPhoto} close={close} />
+
+      <section className="page right-page" aria-label={`右页：${person.name}的手账`}>
+        <header className="page-head">
+          <span>
+            No. {pad(index + 1)} — {person.name}
+          </span>
+          <button
+            className="keep"
+            aria-pressed={saved}
+            aria-label={saved ? "移除收藏" : "收藏这一页"}
+            onClick={toggleSave}
+          >
+            <Icon name="bookmark" size={13} fill={saved} />
+            <span>{saved ? "已收藏" : "收藏"}</span>
+          </button>
+        </header>
+        <h1 className="name">{person.title}</h1>
+        <p className="subname">
+          {person.name}
+          <span>{person.traits.join(" / ")}</span>
+        </p>
+        <div
+          className="tabs"
+          role="tablist"
+          aria-label="手账内容"
+          style={{ "--i": tab, "--n": tabs.length } as CSSProperties}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.stopPropagation();
+            const next = (tab + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+            setTab(next);
+            document.getElementById(`tab-${index}-${next}`)?.focus();
+          }}
+        >
+          {tabs.map((label, i) => (
+            <button
+              key={label}
+              role="tab"
+              id={`tab-${index}-${i}`}
+              aria-selected={tab === i}
+              aria-controls={`panel-${index}-${i}`}
+              tabIndex={tab === i ? 0 : -1}
+              onClick={() => setTab(i)}
+            >
+              {label}
+            </button>
+          ))}
+          <span className="tab-line" />
+        </div>
+        {tabs.map((label, i) => (
+          <div
+            key={label}
+            className="panel"
+            role="tabpanel"
+            id={`panel-${index}-${i}`}
+            aria-labelledby={`tab-${index}-${i}`}
+            hidden={tab !== i}
+          >
+            {i === 0 && <Quotes person={person} />}
+            {i === 1 && <Profile person={person} />}
+            {i === 2 && kind === "distance" && <Distance value={distance} set={setDistance} />}
+            {i === 2 && kind === "mood" && <Mood />}
+            {i === 2 && kind === "bill" && <Bill />}
+            {i === 2 && kind === "dusk" && <Dusk hue={hue} set={setHue} />}
+            {i === 3 && <Letter person={person} />}
+          </div>
+        ))}
+        <small className="folio">{pad(2 * index + 2)}</small>
+      </section>
+      {gallery && (
+        <Gallery person={person} photo={photo} select={setPhoto} close={() => setGallery(false)} />
       )}
-      {mode === "letter" && (
-        <Sheet label="给你的信" className="letter" close={close}>
-          <div className="eyebrow">A letter from {person.title}</div>
-          <h2>给你，</h2>
-          <p>{person.letter}</p>
-          {index === 0 && (
-            <div className="distance">
-              <div className="flex items-center justify-between">
-                <button onClick={() => setDistance(distance <= 0.2 ? 1.5 : 0.1)}>
-                  {distance <= 0.2 ? "退回原处" : "站过来一点"}
-                </button>
-                <span>{distance.toFixed(1)} m</span>
-              </div>
-              <input
-                aria-label="调整照片距离"
-                type="range"
-                dir="rtl"
-                value={distance}
-                onChange={(e) => setDistance(Number(e.target.value))}
-                min=".1"
-                max="1.5"
-                step=".1"
-              />
-              <div className="mini-preview">
-                <Print person={person} photo={photo} scale={scale} />
-              </div>
-            </div>
-          )}
-          {index === 1 && (
-            <div className="moods">
-              <span>今天没说出口的小情绪</span>
-              <div className="flex flex-wrap gap-4">
-                {moods.map(([label], i) => (
-                  <button key={i} aria-pressed={i === mood} onClick={() => setMood(i)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {mood !== null && (
-                <p key={mood} aria-live="polite">
-                  {moods[mood][1]}
-                </p>
-              )}
-            </div>
-          )}
-          <div className="signature">{person.signature ?? person.title}</div>
-        </Sheet>
-      )}
-      <Diary person={person} open={mode === "diary"} close={close} />
-      {(mode === "dinner" || mode === "boutique") && <ReceiptAlbum initial={mode} close={close} />}
     </>
   );
 }
