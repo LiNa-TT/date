@@ -1,1 +1,10 @@
-{}
+{
+  "description": "为四人共享手账打造互动式双页界面，让每位成员都能在左右页面中记录生活、分享想法并共同珍藏回忆。",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
