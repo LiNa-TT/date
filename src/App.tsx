@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import HarutoJournal from './HarutoJournal'
+import DoyoungJournal from './DoyoungJournal'
 
 const paths: Record<string, ReactNode> = {
   book: <><path d="M4 19V5a2 2 0 0 1 2-2h13v18H6a2 2 0 1 1 0-4h13M8 3v14"/><path d="M12 7h4m-4 3h3"/></>,
@@ -23,7 +24,7 @@ function Icon({ name, size = 20, className }: { name: string; size?: number; cla
 
 const people = [
   { name: '渡边温斗', theme: '画报手账', english: 'HARUTO', color: '#8c6d46', soft: '#f7efe3', avatar: '#f7efe3', hair: '#48374e', shirt: '#986fbc', title: '站近一点，刚刚好', journal: '', tasks: [], note: '', caption: '', mood: 0, sky: '#e2d8ef', hill: '#9685b4', field: '#b5c2a0' },
-  { name: '阿栗', theme: '奶杏手帖', english: 'ALI', color: '#854a32', soft: '#faede3', avatar: '#f9dcc6', hair: '#5a3528', shirt: '#c77959', title: '收集一点生活的甜', journal: '厨房里有刚烤好的面包香。留一片给晚一点起床的自己，再把喜欢的果酱装进小瓶子。', tasks: ['试做肉桂吐司', '整理食谱本', '给朋友写张卡片', '出门买一束花'], note: '今天也要记得好好吃饭，\n把甜留一点给明天。', caption: '暖暖的午后', mood: 1, sky: '#f6dfcc', hill: '#c69582', field: '#c9bc94' },
+  { name: '金道荣', theme: '细心观察', english: 'DOYOUNG', color: '#4c6a7d', soft: '#e9f1f5', avatar: '#e9f1f5', hair: '#5a3528', shirt: '#c77959', title: '多留意你一点', journal: '', tasks: [], note: '', caption: '', mood: 1, sky: '#f6dfcc', hill: '#c69582', field: '#c9bc94' },
   { name: '林间', theme: '薄荷备忘', english: 'LINJIAN', color: '#3d6954', soft: '#e8f2e9', avatar: '#d5e9d7', hair: '#344c3d', shirt: '#5d9075', title: '到有风的地方走走', journal: '路过树影摇晃的小巷，决定绕一段路回家。今天不赶时间，想听清楚风吹过叶子的声音。', tasks: ['为书桌换一枝绿叶', '画一张散步地图', '听完新一期播客', '记录今天遇到的鸟'], note: '留一段空白给自己，\n像树叶留一条缝给风。', caption: '风吹过树梢', mood: 2, sky: '#dbe9df', hill: '#788f85', field: '#aabf93' },
   { name: '桃子', theme: '蜜桃心情', english: 'TAOZI', color: '#934861', soft: '#fae9ef', avatar: '#f5d8e3', hair: '#653c4a', shirt: '#d0839d', title: '今天也有一点点闪光', journal: '把路上看到的粉色晚霞画进本子里。颜色好像不太一样，但画下来的这一刻还是觉得很开心。', tasks: ['挑选新的贴纸', '给旧照片写日期', '画一张晚霞小插画', '和朋友分享歌单'], note: '把喜欢的事多做一遍，\n把快乐也多留一会儿。', caption: '粉色的晚霞', mood: 3, sky: '#f3dbe7', hill: '#ad8199', field: '#c1c19f' },
 ]
@@ -31,6 +32,7 @@ const people = [
 function Avatar({ index }: { index: number }) {
   const { avatar, hair, shirt } = people[index]
   if (index === 0) return <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f7efe3] text-[#8c6d46]"><Icon name="spark" size={22}/></span>
+  if (index === 1) return <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#e9f1f5] text-[#4c6a7d]"><Icon name="heart" size={22}/></span>
   return <svg aria-hidden="true" viewBox="0 0 48 48" className="size-11 shrink-0 rounded-full" style={{ background: avatar }}>
     {index === 1 && <circle cx="32" cy="12" r="7" fill={hair}/>}
     <path d={index === 0 ? 'M11 34V22c0-10 5-15 13-15s13 5 13 15v12c-6 5-20 5-26 0Z' : index === 3 ? 'M9 25c0-11 8-17 15-17 8 0 15 6 15 17l-6 9H15Z' : 'M11 24c0-10 5-16 13-16s13 5 13 15l-5 8H16Z'} fill={hair}/>
@@ -109,10 +111,10 @@ export default function App() {
     setEditing(false)
     setAdding(false)
     setTaskText('')
-    if (moveFocus && index !== 0 && active !== 0) document.getElementById(`person-${index}`)?.focus()
-    if (index === 0 || active === 0) requestAnimationFrame(() => {
+    if (moveFocus && index > 1 && active > 1) document.getElementById(`person-${index}`)?.focus()
+    if (index <= 1 || active <= 1) requestAnimationFrame(() => {
       window.scrollTo(0, 0)
-      document.getElementById(index === 0 ? 'haruto-chapter' : `person-${index}`)?.focus()
+      document.getElementById(index === 0 ? 'haruto-chapter' : index === 1 ? 'doyoung-chapter' : `person-${index}`)?.focus()
     })
   }
 
@@ -138,7 +140,8 @@ export default function App() {
 
   return <>
   <div hidden={active !== 0}><HarutoJournal onChapter={go} chapters={people.map(item => item.name)}/></div>
-  <div hidden={active === 0} className="min-h-screen text-[#342840]" style={{ '--accent': person.color, '--wash': person.soft } as React.CSSProperties}>
+  <div hidden={active !== 1}><DoyoungJournal onChapter={go} chapters={people.map(item => item.name)}/></div>
+  <div hidden={active <= 1} className="min-h-screen text-[#342840]" style={{ '--accent': person.color, '--wash': person.soft } as React.CSSProperties}>
     <header className="relative z-10 flex min-h-[76px] items-center justify-between gap-4 border-b border-[#e8dfef] bg-[#fdfafe] px-5 sm:px-8 lg:px-10">
       <div className="flex items-center gap-3">
         <div className="grid size-11 place-items-center rounded-[14px] bg-[#73549b] text-white shadow-[0_3px_8px_#62408733]"><Icon name="book" size={23}/></div>
